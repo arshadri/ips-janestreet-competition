@@ -1,0 +1,20 @@
+# -------- IPS FPGA synthesis for Digilent Arty A7-35 (XC7A35T) --------
+#   cd syn
+#   yosys -s arty.ys
+# Behavioural RAM (BEHV) so the micro-code SRAMs map to RAMB18E1 block RAM,
+# and FPGA so ips_ram.v loads the micro-code into the block RAM init.
+# Default micro-code: ../rtl/ram.dat. For another file add to the
+# read_verilog line, for example -DIPS_RAM_FILE="../rtl/ram_wel_combo.dat"
+#
+# Writes arty_stat.txt (resource summary) and arty.edf (netlist for Vivado).
+
+read_verilog -sv -D BEHV -D FPGA -I../rtl ../rtl/ips_axi.v ../rtl/ips_iomux.v ../rtl/ips_clkgen.v ../rtl/ips_txshft.v ../rtl/ips_rxshft.v ../rtl/ips_regs.v ../rtl/ips_timer.v ../rtl/ips_ram.v ../rtl/ips_ram_ctrl.v ../rtl/ips_seq.v ../rtl/ips_fifo.v ../rtl/ips_eth.v ../rtl/ips_thread.v ../rtl/ips.v
+
+synth_xilinx -top ips -family xc7 -flatten -iopad
+
+# Each flip-flop gets its own ~rst_n inverter; share them as P&R would
+opt_merge -share_all
+opt_clean
+
+tee -q -o arty_stat.txt stat
+write_edif -pvector bra arty.edf

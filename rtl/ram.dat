@@ -1,0 +1,101 @@
+
+  //   OPC JADR    |-inputs-|--------outputs--------| LCOND
+  //               _T_C_T_T_R_B_I_L_C_T_R_P_S_S_S_S_S
+  //               _X_L_C_X_X_S_R_D_L_X_X_A_D_D_C_F_F
+  //               _S_K_T_S_S_Y_Q_T_K_S_S_R_O_I_L_R_R
+  //               _S_P_I_D_D    _I_G_E_E_M_E_E_K_M_M
+  //               _E_L_M_N_N    _M_E_N_N_D    _O  _O
+  //               _N              _N          _E  _E
+  @000 001_00000000_0_0_0_1_0_0_0_0_0_0_0_0_1_1_1_0_1_0000  //NOP @000 (SFRMOE off: I2C SDA released)
+
+  // Ethernet Transmit (thread 3): send the frame, then wait the interframe
+  // gap (TIMREG clocks) before finishing
+  @008 000_00000000_0_0_0_0_0_1_0_0_0_1_0_0_1_1_1_0_0_0000 //NOP  @008 TXSEN start frame
+  @009 011_00000000_0_0_0_1_0_1_0_0_0_1_0_0_1_1_1_0_0_0000 //CMPI @009 TXSDN frame sent
+  @00A 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_0_0_0000 //NOP  @00A LDTIM gap timer
+  @00B 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_0_0_0000 //CMPI @00B TCTIM gap done
+  @00C 100_00000000_0_0_0_0_0_1_1_0_0_0_0_0_1_1_1_0_0_0000 //JUMP @000 IRQ
+
+  // UART Transmit working
+  @060 000_00000000_0_0_0_0_0_1_0_0_1_0_0_0_1_1_1_0_0_0000 //NOP @060  
+  @061 011_00000000_1_0_0_0_0_1_0_0_1_1_0_1_1_1_1_0_0_0000 //CMPI @061 CLKPL
+  @062 000_00000000_0_0_0_0_0_1_0_0_1_1_0_0_0_1_1_0_0_0000 //NOP @062
+  @063 011_00000000_0_0_0_1_0_1_0_0_1_1_0_0_0_1_1_0_0_0000 //CMPI @063 TXSDN 
+  @064 100_00000000_0_0_0_0_0_1_1_0_0_0_0_0_1_1_1_0_0_0000 //JUMP @000
+ 
+   // UART Receive: no routine. The receiver in ips_rxshft is always on
+   // while CFG uart_md is set (start-bit detection, bit timing from
+   // CLKGEN_VAL); each byte goes to the receive FIFO / DATAR on its own.
+
+  // I2C master (thread in IPS_MD_I2C_MSTR, CFG clk_pol = 1). SCL is the
+  // clock generator (CLKGEN_VAL = half SCL period), SDA is open drain.
+  // SFRMOE = 0 drives SDA from SFRM (0 = low, 1 = released) for START/STOP;
+  // SFRMOE = 1 hands SDA to the shift register. TIMREG = setup/hold time.
+  // Every routine but STOP ends with SCL held low, SDA released.
+  // STOP: SDA low, SCL high, then SDA released
+  @038 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_0_0_0000 //NOP  @038 LDTIM  SDA low (SCL low)
+  @039 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_0_0_0000 //CMPI @039 TCTIM
+  @03A 011_00000000_0_1_0_0_0_1_0_0_1_0_0_0_1_1_1_0_0_0000 //CMPI @03A CLKPL  SCL rises
+  @03B 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_0_0_0000 //NOP  @03B LDTIM  hold SCL high
+  @03C 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_0_0_0000 //CMPI @03C TCTIM  STOP setup
+  @03D 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_1_0_0000 //NOP  @03D LDTIM  SDA released = STOP
+  @03E 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_1_0_0000 //CMPI @03E TCTIM  bus free time
+  @03F 100_00000000_0_0_0_0_0_1_1_0_0_0_0_0_1_1_1_1_1_0000 //JUMP @03F @000 IRQ
+
+  // REPEATED START (from SCL low): release SDA, raise SCL, then START
+  @0C0 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_1_0_0000 //NOP  @0C0 LDTIM  release SDA (SCL low)
+  @0C1 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_1_0_0000 //CMPI @0C1 TCTIM
+  @0C2 011_00000000_0_1_0_0_0_1_0_0_1_0_0_0_1_1_1_1_0_0000 //CMPI @0C2 CLKPL  SCL rises
+  @0C3 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_1_0_0000 //NOP  @0C3 LDTIM  hold SCL high
+  @0C4 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_1_0_0000 //CMPI @0C4 TCTIM  repeated START setup
+  // START (bus idle: SCL high, SDA released): SDA low, then SCL low
+  @0C5 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_0_0_0000 //NOP  @0C5 LDTIM  SDA low = START
+  @0C6 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_0_0_0000 //CMPI @0C6 TCTIM  START hold
+  @0C7 011_00000000_1_0_0_0_0_1_0_0_1_0_0_0_1_1_1_0_0_0000 //CMPI @0C7 TXSSEN SCL falls
+  // BYTE (SCL low): 9 clocks, DATAT[7:0] out MSB first, DATAT[8] in the
+  // ACK slot; DATAR gets the 8 bits read and the ACK bit
+  @0C8 000_00000000_0_0_0_0_0_1_0_0_1_1_1_0_0_1_1_1_1_0000 //NOP  @0C8 shift on
+  @0C9 011_00000000_0_0_0_1_0_1_0_0_1_1_1_0_0_1_1_1_1_0000 //CMPI @0C9 TXSDN  9th SCL fall
+  @0CA 000_00000000_0_0_0_0_0_1_0_0_0_0_0_0_1_1_1_1_1_0000 //NOP  @0CA hold SCL low, release SDA
+  @0CB 100_00000000_0_0_0_0_0_1_1_0_0_0_0_0_1_1_1_1_1_0000 //JUMP @0CB @000 IRQ
+
+  // I2C TRANSFER: a whole transaction from the TX FIFO (up to 8 bytes).
+  // START, then each byte; before a byte with DATAT[9] set, a repeated
+  // START. Ends with STOP (@038) when the FIFO is empty or a byte was
+  // not ACKed (NACK; the host then flushes the rest with CFG[31]).
+  @0D0 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_0_0_0000 //NOP   @0D0 LDTIM  SDA low = START
+  @0D1 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_0_0_0000 //CMPI  @0D1 TCTIM  START hold
+  @0D2 011_00000000_1_0_0_0_0_1_0_0_1_0_0_0_1_1_1_0_0_0000 //CMPI  @0D2 TXSSEN SCL falls
+  @0D3 000_00000000_0_0_0_0_0_1_0_0_1_1_1_0_0_1_1_1_1_0000 //NOP   @0D3 byte: shift on
+  @0D4 011_00000000_0_0_0_1_0_1_0_0_1_1_1_0_0_1_1_1_1_0000 //CMPI  @0D4 TXSDN  9th SCL fall
+  @0D5 101_00111000_0_0_0_0_0_1_0_0_0_0_0_0_1_1_1_1_1_0010 //JUMPC @0D5 NACK   -> STOP (SCL held low)
+  @0D6 101_00111000_0_0_0_0_0_1_0_0_0_0_0_0_1_1_1_1_1_0001 //JUMPC @0D6 TXE    -> STOP (nothing left)
+  @0D7 101_11010011_0_0_0_0_0_1_0_0_0_0_0_0_1_1_1_1_1_1011 //JUMPC @0D7 !RSTN  -> next byte
+  @0D8 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_1_0_0000 //NOP   @0D8 LDTIM  repeated START: release SDA
+  @0D9 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_1_0_0000 //CMPI  @0D9 TCTIM
+  @0DA 011_00000000_0_1_0_0_0_1_0_0_1_0_0_0_1_1_1_1_0_0000 //CMPI  @0DA CLKPL  SCL rises
+  @0DB 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_1_0_0000 //NOP   @0DB LDTIM  hold SCL high
+  @0DC 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_1_0_0000 //CMPI  @0DC TCTIM  repeated START setup
+  @0DD 100_11010000_0_0_0_0_0_1_0_0_0_0_0_0_1_1_1_1_0_0000 //JUMP  @0DD -> START
+
+  // SPI TRANSFER (thread in IPS_MD_SPI_MSTR; CFG clk_pol = CPOL,
+  // shft_pol = CPHA, any of the 4 modes). One transaction from the TX FIFO
+  // (up to 8 bytes) with CS held low. DATAT[7:0] is sent MSB first; a byte
+  // with DATAT[9] set is a read: the data line is released while it is
+  // clocked. DATAR gets every byte seen on the line. CS (gpo[0]) is low
+  // while SDOE or SDIE is on. TIMREG = CS setup / hold / high time.
+  @0B0 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_0_1_1_1_0000 //NOP   @0B0 LDTIM  CS low
+  @0B1 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_0_1_1_1_0000 //CMPI  @0B1 TCTIM  CS setup
+  @0B2 101_10110111_0_0_0_0_0_1_0_0_0_0_0_0_1_0_1_1_1_0011 //JUMPC @0B2 NXT9   first byte is a read
+  @0B3 000_00000000_0_0_0_0_0_1_0_0_1_1_1_0_0_0_1_1_1_0000 //NOP   @0B3 write byte: drive data, shift on
+  @0B4 011_00000000_0_0_0_1_0_1_0_0_1_1_1_0_0_0_1_1_1_0000 //CMPI  @0B4 TXSDN  8th clock done
+  @0B5 101_10111010_0_0_0_0_0_1_0_0_0_0_0_0_1_0_1_1_1_0001 //JUMPC @0B5 TXE    -> end (nothing left)
+  @0B6 101_10110011_0_0_0_0_0_1_0_0_0_0_0_0_1_0_1_1_1_1011 //JUMPC @0B6 !NXT9  -> next byte is a write
+  @0B7 000_00000000_0_0_0_0_0_1_0_0_1_1_1_0_1_0_1_1_1_0000 //NOP   @0B7 read byte: data released, shift on
+  @0B8 011_00000000_0_0_0_1_0_1_0_0_1_1_1_0_1_0_1_1_1_0000 //CMPI  @0B8 TXSDN  8th clock done
+  @0B9 100_10110101_0_0_0_0_0_1_0_0_0_0_0_0_1_0_1_1_1_0000 //JUMP  @0B9 -> next byte decision
+  @0BA 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_0_1_1_1_0000 //NOP   @0BA LDTIM  CS hold
+  @0BB 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_0_1_1_1_0000 //CMPI  @0BB TCTIM
+  @0BC 000_00000000_0_0_0_0_0_1_0_1_0_0_0_0_1_1_1_1_1_0000 //NOP   @0BC LDTIM  CS high
+  @0BD 011_00000000_0_0_1_0_0_1_0_0_0_0_0_0_1_1_1_1_1_0000 //CMPI  @0BD TCTIM  CS high time
+  @0BE 100_00000000_0_0_0_0_0_1_1_0_0_0_0_0_1_1_1_1_1_0000 //JUMP  @0BE @000 IRQ

@@ -1,0 +1,32 @@
+
+17. Printing statistics.
+
+=== ips ===
+
+   Number of wires:               3711
+   Number of wire bits:          16331
+   Number of public wires:        1069
+   Number of public wire bits:    8505
+   Number of memories:               0
+   Number of memory bits:            0
+   Number of processes:              0
+   Number of cells:               5648
+     BUFG                            1
+     CARRY4                        124
+     FDCE                         1688
+     FDPE                          460
+     IBUF                           10
+     INV                           321
+     IOBUF                           8
+     LUT1                          112
+     LUT2                          532
+     LUT3                          361
+     LUT4                          392
+     LUT5                          394
+     LUT6                          917
+     MUXF7                         257
+     MUXF8                          11
+     OBUF                            8
+     RAM32M                         48
+     RAMB18E1                        4
+
