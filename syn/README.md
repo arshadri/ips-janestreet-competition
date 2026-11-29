@@ -166,7 +166,7 @@ flip-flops for the four-thread design, with the four SRAMs as black boxes.
 
 ### RTL change needed for synthesis
 
-The `//synopsys translate_off` comment in `rtl/ips_ram.v` was moved inside the
+The `//synopsys translate_off` comment in `src/ips_ram.v` was moved inside the
 `` `ifdef BEHV `` branch. Before the move, synthesis without `BEHV` (the SRAM
 macro version) failed: the matching `translate_on` was removed along with the
 `BEHV` code, so the `translate_off` region never ended. Simulation with

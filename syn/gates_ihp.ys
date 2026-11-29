@@ -11,7 +11,7 @@ read_liberty -lib ../../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPS
 read_liberty -lib ../../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib
 read_liberty -lib lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib
 
-read_verilog -sv -I../rtl ../rtl/ips_axi.v ../rtl/ips_iomux.v ../rtl/ips_clkgen.v ../rtl/ips_txshft.v ../rtl/ips_rxshft.v ../rtl/ips_regs.v ../rtl/ips_timer.v ../rtl/ips_ram.v ../rtl/ips_ram_ctrl.v ../rtl/ips_seq.v ../rtl/ips_fifo.v ../rtl/ips_eth.v ../rtl/ips_thread.v ../rtl/ips.v
+read_verilog -sv -I../src ../src/ips_axi.v ../src/ips_iomux.v ../src/ips_clkgen.v ../src/ips_txshft.v ../src/ips_rxshft.v ../src/ips_regs.v ../src/ips_timer.v ../src/ips_ram.v ../src/ips_ram_ctrl.v ../src/ips_seq.v ../src/ips_fifo.v ../src/ips_eth.v ../src/ips_thread.v ../src/ips.v
 
 synth -top ips -flatten
 dfflibmap -liberty lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib

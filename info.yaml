@@ -1,0 +1,72 @@
+# Tiny Tapeout project information
+project:
+  title:        "IPS: Intelligent Peripheral Sequencer"      # Project title
+  author:       "arshadri"      # Your name
+  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
+  description:  "Four-thread micro-coded serial engine for SPI, I2C, I2S/PCM, UART and RMII Ethernet"      # One line description of what your project does
+  language:     "SystemVerilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
+  clock_hz:     50000000       # Clock frequency in Hz (or 0 if not applicable)
+
+  # How many tiles your design occupies? A single tile is about 202x155 uM.
+  tiles: "8x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
+
+  # Your top module name must start with "tt_um_". Make it unique by including your github username:
+  top_module:  "tt_um_arshadri_ips"
+
+  # List your project's source files here.
+  # Source files must be in ./src and you must list each source file separately, one per line.
+  # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
+  # ips_defs.vh is `include'd (VERILOG_INCLUDE_DIRS in src/config.json).
+  source_files:
+    - "project.v"
+    - "sram_bb.v"
+    - "ips_axi.v"
+    - "ips_iomux.v"
+    - "ips_clkgen.v"
+    - "ips_txshft.v"
+    - "ips_rxshft.v"
+    - "ips_regs.v"
+    - "ips_timer.v"
+    - "ips_ram.v"
+    - "ips_ram_ctrl.v"
+    - "ips_seq.v"
+    - "ips_fifo.v"
+    - "ips_eth.v"
+    - "ips_thread.v"
+    - "ips.v"
+
+# The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
+# This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
+pinout:
+  # Inputs
+  ui[0]: "ALE"
+  ui[1]: "RW (read = 1)"
+  ui[2]: "PROG"
+  ui[3]: "REG_SRAM (SRAM = 1)"
+  ui[4]: "GPI0: UART RX / RMII CRS_DV / ULPI DIR"
+  ui[5]: "GPI1: RMII RXD0 / ULPI RST"
+  ui[6]: "GPI2: RMII RXD1"
+  ui[7]: "GPI3: RMII RX_DV"
+
+  # Outputs
+  uo[0]: "SPI CS_N / ULPI CS"
+  uo[1]: "SPI SCLK / MDC"
+  uo[2]: "I2S WS / RMII TX_EN"
+  uo[3]: "I2C SCL / RMII TXD0"
+  uo[4]: "I2S MCLK / RMII TXD1"
+  uo[5]: "I2S SCLK / RMII REF_CLK"
+  uo[6]: "UART TX"
+  uo[7]: ""
+
+  # Bidirectional pins
+  uio[0]: "AD0 / SPI SDIO / MDIO / ULPI D0"
+  uio[1]: "AD1 / I2C SDA / RMII RX_ER / ULPI D1"
+  uio[2]: "AD2 / I2S SD in / ULPI D2"
+  uio[3]: "AD3 / I2S SD out / ULPI D3"
+  uio[4]: "AD4 / ULPI D4"
+  uio[5]: "AD5 / ULPI D5"
+  uio[6]: "AD6 / ULPI D6"
+  uio[7]: "AD7 / ULPI D7"
+
+# Do not change!
+yaml_version: 6
