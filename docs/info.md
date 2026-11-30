@@ -9,13 +9,13 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-IPS (Intelligent Peripheral Sequencer) is a micro-coded serial interface engine. It has four threads. Each thread has
+IPS (Intelligent Peripheral Sequencer) is a micro-coded serial interface engine. It has three threads. Each thread has
 its own sequencer, a 256 x 32 micro-code SRAM (IHP `RM_IHPSG13_1P_256x32` macro), a register block, a clock
-generator, a timer, transmit and receive shift registers, and 16-deep transmit and receive FIFOs. The micro-code sets
-the protocol, so a thread can run SPI, I2C, I2S/PCM or UART, master or slave. Thread 3 also has an RMII Ethernet MAC
-with a 1024 x 32 frame buffer (IHP `RM_IHPSG13_1P_1024x32` macro).
+generator, a timer, and transmit and receive shift registers. Threads 0 and 1 also have 8-deep transmit and receive
+FIFOs. The micro-code sets the protocol, so a thread can run SPI, I2C, I2S/PCM or UART, master or slave. Thread 2
+also has an RMII Ethernet MAC with a 1024 x 32 frame buffer (IHP `RM_IHPSG13_1P_1024x32` macro).
 
-Up to four threads run different interfaces at the same time. If two threads select the same interface, the lower
+Up to three threads run different interfaces at the same time. If two threads select the same interface, the lower
 numbered thread drives the pins.
 
 A host programs the IPS through an 8-bit multiplexed address/data bus (A_D) on `uio[7:0]`, while `PROG` is high. When

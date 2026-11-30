@@ -3,7 +3,7 @@ project:
   title:        "IPS: Intelligent Peripheral Sequencer"      # Project title
   author:       "arshadri"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Four-thread micro-coded serial engine for SPI, I2C, I2S/PCM, UART and RMII Ethernet"      # One line description of what your project does
+  description:  "Three-thread micro-coded serial engine for SPI, I2C, I2S/PCM, UART and RMII Ethernet"      # One line description of what your project does
   language:     "SystemVerilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     50000000       # Clock frequency in Hz (or 0 if not applicable)
 

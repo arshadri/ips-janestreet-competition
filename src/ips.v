@@ -43,8 +43,8 @@
 /*******************************************************************************
   parameters
 *******************************************************************************/
-  localparam    NTHR    = 4;          // Number of IPS threads
-  localparam    ETH_THR = 3;          // Thread with the Ethernet MAC
+  localparam    NTHR    = 3;          // Number of IPS threads
+  localparam    ETH_THR = 2;          // Thread with the Ethernet MAC
 
 /*******************************************************************************
   wires
@@ -174,9 +174,9 @@
 
 /*******************************************************************************
   Thread decode. Registers only use address bits [4:0], so bits [7:5] pick
-  the thread: word address 0x00-0x1F is thread 0, 0x20-0x3F thread 1,
-  0x40-0x5F thread 2 and 0x60-0x7F thread 3 (Ethernet). 0x80-0xFF has no
-  thread; reads there return 0. The SRAM uses all 8
+  the thread: word address 0x00-0x1F is thread 0, 0x20-0x3F thread 1 and
+  0x40-0x5F thread 2 (Ethernet). 0x60-0xFF has no thread; reads there
+  return 0. The SRAM uses all 8
   address bits, so SRAM writes go to every thread (each holds the same
   micro-code) and SRAM reads come from thread 0.
 *******************************************************************************/
@@ -261,10 +261,10 @@
 
 /*******************************************************************************
   Mode decode and pin routing. Each thread runs the one interface its ips_md
-  selects, so up to four threads run SPI, I2C, I2S/PCM and UART in parallel.
+  selects, so up to three threads run SPI, I2C, I2S/PCM or UART in parallel.
   If two threads pick the same interface, the lower numbered thread drives
   the pins and the other one sees idle-high serial data. Ethernet is only
-  connected when thread 3 (the MAC thread) selects it; its serial engine
+  connected when thread 2 (the MAC thread) selects it; its serial engine
   then drives MDC/MDIO, so PHY management is done in micro-code.
 *******************************************************************************/
   always @ (*)

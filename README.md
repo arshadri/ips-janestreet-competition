@@ -2,7 +2,7 @@
 
 # IPS: Intelligent Peripheral Sequencer (Tiny Tapeout, IHP SG13CMOS5L)
 
-IPS is a four-thread, micro-coded serial interface engine (SPI, I2C, I2S/PCM, UART, RMII Ethernet). This repository
+IPS is a three-thread, micro-coded serial interface engine (SPI, I2C, I2S/PCM, UART, RMII Ethernet). This repository
 is set up as a [Tiny Tapeout](https://tinytapeout.com) project for the IHP SG13CMOS5L process, in an 8x4 tile.
 
 - [Datasheet: how it works and how to test it](docs/info.md)
@@ -29,11 +29,11 @@ The design uses five IHP SRAM macros:
 
 | Macro | Instances | Size (µm) | Use |
 |---|---|---|---|
-| `RM_IHPSG13_1P_256x32_c2_bm_bist` | 4 | 416.64 × 118.78 | Micro-code SRAM, one per thread |
-| `RM_IHPSG13_1P_1024x32_c2_bm_bist` | 1 | 416.64 × 336.46 | Ethernet frame buffer (thread 3) |
+| `RM_IHPSG13_1P_256x32_c2_bm_bist` | 3 | 416.64 × 118.78 | Micro-code SRAM, one per thread |
+| `RM_IHPSG13_1P_1024x32_c2_bm_bist` | 1 | 416.64 × 336.46 | Ethernet frame buffer (thread 2) |
 
-The four 256x32 macros sit in a row along the bottom edge of the tile, with their pins facing up. The 1024x32 macro
-sits at the top right, above thread 3's micro-code SRAM, with its pins facing down. The top left stays free for
+The three 256x32 macros sit along the bottom edge of the tile, with their pins facing up. The 1024x32 macro
+sits at the top right, above thread 2's micro-code SRAM, with its pins facing down. The top left stays free for
 the tile's I/O pins. The logic goes in between.
 
 The SRAM power scheme comes from Tiny Tapeout's example. The example notes that it has not been proven in silicon yet.

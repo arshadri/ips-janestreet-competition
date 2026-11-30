@@ -28,7 +28,7 @@ REG_SRAM = 1 << 3  # SRAM = 1, register = 0
 IDLE = 4  # idle clocks after every bus cycle
 RD_TURN = 2  # clocks between the address beat and the read data
 
-NTHR = 4  # threads
+NTHR = 3  # threads (NTHR in src/ips.v)
 
 # Register word addresses (src/ips_defs.vh)
 CLKGEN_VAL = 0x01

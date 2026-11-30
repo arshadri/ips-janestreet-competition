@@ -32,8 +32,8 @@
   "CLOCK_PORT": "clk",
 
   "//": "======== IHP SRAM macros ========",
-  "//": "4 x RM_IHPSG13_1P_256x32_c2_bm_bist (micro-code SRAM, one per thread, 416.64 x 118.78 um)",
-  "//": "1 x RM_IHPSG13_1P_1024x32_c2_bm_bist (Ethernet frame buffer in thread 3, 416.64 x 336.46 um)",
+  "//": "3 x RM_IHPSG13_1P_256x32_c2_bm_bist (micro-code SRAM, one per thread, 416.64 x 118.78 um)",
+  "//": "1 x RM_IHPSG13_1P_1024x32_c2_bm_bist (Ethernet frame buffer in thread 2, 416.64 x 336.46 um)",
 
   "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
   "meta": {
@@ -42,12 +42,13 @@
   },
 
   "//": "Floorplan (8x4 tile, 1724.16 x 710.64 um):",
-  "//": "- The four 256x32 macros sit in a row along the bottom edge, flipped (FS) so that their pins",
+  "//": "- The three 256x32 macros sit along the bottom edge, flipped (FS) so that their pins",
   "//": "  (on the macro's bottom edge) face up towards the logic. x = 3.36 + n x 11.24 um keeps the",
-  "//": "  macros' power columns on the 11.24 um column pitch (n = 0, 38, 76, 114).",
+  "//": "  macros' power columns on the 11.24 um column pitch (n = 0, 38, 114). The bottom edge",
+  "//": "  between x = 847 and 1285 um is left free for logic and horizontal routing.",
   "//": "- The 1024x32 macro sits at the top right, unflipped (N) so that its pins face down. The top left",
   "//": "  stays free for the tile's I/O pins (top edge, x = 30 to 191 um). The macro is",
-  "//": "  stacked above thread 3's 256x32 macro at the same x, as the stripe step requires, because",
+  "//": "  stacked above thread 2's 256x32 macro at the same x, as the stripe step requires, because",
   "//": "  the Metal4 stripes run the full height of the tile.",
   "//": "Names are the hierarchical instance names after flattening, unescaped.",
   "MACROS": {
@@ -55,8 +56,7 @@
       "instances": {
         "ips_inst.g_thread[0].ips_thread.ips_seq.ips_ram.ram_inst": { "location": [3.36, 3.78], "orientation": "FS" },
         "ips_inst.g_thread[1].ips_thread.ips_seq.ips_ram.ram_inst": { "location": [430.48, 3.78], "orientation": "FS" },
-        "ips_inst.g_thread[2].ips_thread.ips_seq.ips_ram.ram_inst": { "location": [857.60, 3.78], "orientation": "FS" },
-        "ips_inst.g_thread[3].ips_thread.ips_seq.ips_ram.ram_inst": { "location": [1284.72, 3.78], "orientation": "FS" }
+        "ips_inst.g_thread[2].ips_thread.ips_seq.ips_ram.ram_inst": { "location": [1284.72, 3.78], "orientation": "FS" }
       },
       "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_256x32_c2_bm_bist.gds"],
       "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x32_c2_bm_bist.lef"],
@@ -68,7 +68,7 @@
     },
     "RM_IHPSG13_1P_1024x32_c2_bm_bist": {
       "instances": {
-        "ips_inst.g_thread[3].ips_thread.g_eth.ips_eth.ips_eth_buf.ram_inst": { "location": [1284.72, 366.66], "orientation": "N" }
+        "ips_inst.g_thread[2].ips_thread.g_eth.ips_eth.ips_eth_buf.ram_inst": { "location": [1284.72, 366.66], "orientation": "N" }
       },
       "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"],
       "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"],
@@ -92,8 +92,19 @@
 
   "//": "PDN: Skip connecting the SRAMs by pdngen; they are powered by ExtendPowerStripes instead.",
   "PDN_CFG": "dir::pdn_cfg.tcl",
-  "//": "Extra power stripe pairs over the SRAMs' bit-cell arrays, for better power delivery to the macros.",
-  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+  "//": "No extra stripe pairs over the bit-cell arrays: every stripe runs the full tile height, so the extra",
+  "//": "pairs (about 35 with five macros) take Metal4 tracks from the logic. IR drop without them was < 0.3 mV.",
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": false,
+
+  "//": "Keep signal routing off Metal4 over the macros. The macros' LEF blocks Metal4 only in strips, so the",
+  "//": "router ran wires through the gaps and shorted into the SRAM and its power stripes (run 1: 1681 shorts,",
+  "//": "all over the 1024x32 macro). Format: [layer, llx, lly, urx, ury] (um), the macro footprints from MACROS.",
+  "ROUTING_OBSTRUCTIONS": [
+    ["Metal4", 3.36, 3.78, 420.00, 122.56],
+    ["Metal4", 430.48, 3.78, 847.12, 122.56],
+    ["Metal4", 1284.72, 3.78, 1701.36, 122.56],
+    ["Metal4", 1284.72, 366.66, 1701.36, 703.12]
+  ],
   "//": "pdngen checks the SRAMs' power connections before ExtendPowerStripes makes them, so errors are expected at this stage.",
   "ERROR_ON_PDN_VIOLATIONS": 0,
 
