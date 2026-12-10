@@ -18,7 +18,7 @@ is set up as a [Tiny Tapeout](https://tinytapeout.com) project for the IHP SG13C
 | [src/config.json](src/config.json) | LibreLane configuration: clock, macro placement, SRAM power |
 | [src/pdn_cfg.tcl](src/pdn_cfg.tcl), [librelane_plugin_sram_pdn.py](librelane_plugin_sram_pdn.py), [odb_stripes.py](odb_stripes.py) | SRAM power delivery, from Tiny Tapeout's [ttihp-cmos5l-sram-example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example) |
 | [info.yaml](info.yaml) | Project metadata, source list and pinout |
-| [test/](test/) | cocotb tests through the A_D programming bus, with the IHP SRAM models |
+| [test/](test/) | cocotb tests through the A_D programming bus, with the IHP SRAM models: registers, SRAM, pin routing, and SPI, I2C and UART traffic against device models |
 | [syn/](syn/) | Yosys gate count and area scripts (outside the Tiny Tapeout flow) |
 
 `src/ips_lfsr.v`, `src/ips_lfsr_ram.v` and `src/ram.dat` are not part of the hardened design.

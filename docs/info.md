@@ -34,7 +34,9 @@ A host programs the IPS through an 8-bit multiplexed address/data bus (A_D) on `
 SRAM writes go to the micro-code SRAM of every thread. SRAM reads return thread 0's copy.
 
 **Quick check.** Write a value to register `0x01` (`CLKGEN_VAL`) of thread 0, then read it back. The cocotb tests in
-`test/test.py` do this for every thread, and also write and read back the SRAM.
+`test/test.py` do this for every thread, and also write and read back the SRAM. They then check the pin routing
+of every interface mode and run real SPI, I2C and UART traffic with the micro-code in `src/ram.dat`, against
+pin-level models of a serial flash, an EEPROM and a UART (`test/models.py`).
 
 ## External hardware
 
