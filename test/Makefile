@@ -9,7 +9,7 @@ SRC_DIR = $(PWD)/../src
 PROJECT_SOURCES = project.v sram_bb.v \
                   ips_axi.v ips_iomux.v ips_clkgen.v ips_txshft.v ips_rxshft.v \
                   ips_regs.v ips_timer.v ips_ram.v ips_ram_ctrl.v ips_seq.v \
-                  ips_fifo.v ips_eth.v ips_thread.v ips.v
+                  ips_fifo.v ips_thread.v ips.v
 
 # The RTL uses SystemVerilog (logic, int loop variables)
 COMPILE_ARGS += -g2012
@@ -17,7 +17,6 @@ COMPILE_ARGS += -g2012
 # Behavioural models of the IHP SRAM macros (RTL and gate level simulation).
 # SIM also skips the macros' blackbox declarations in src/sram_bb.v.
 SRAM_MODEL = $(PWD)/sram_model/RM_IHPSG13_1P_256x32_c2_bm_bist.v \
-             $(PWD)/sram_model/RM_IHPSG13_1P_1024x32_c2_bm_bist.v \
              $(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
 VERILOG_SOURCES += $(SRAM_MODEL)
 COMPILE_ARGS += -DFUNCTIONAL -DSIM

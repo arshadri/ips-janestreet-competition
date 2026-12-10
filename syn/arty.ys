@@ -8,7 +8,7 @@
 #
 # Writes arty_stat.txt (resource summary) and arty.edf (netlist for Vivado).
 
-read_verilog -sv -D BEHV -D FPGA -I../src ../src/ips_axi.v ../src/ips_iomux.v ../src/ips_clkgen.v ../src/ips_txshft.v ../src/ips_rxshft.v ../src/ips_regs.v ../src/ips_timer.v ../src/ips_ram.v ../src/ips_ram_ctrl.v ../src/ips_seq.v ../src/ips_fifo.v ../src/ips_eth.v ../src/ips_thread.v ../src/ips.v
+read_verilog -sv -D BEHV -D FPGA -I../src ../src/ips_axi.v ../src/ips_iomux.v ../src/ips_clkgen.v ../src/ips_txshft.v ../src/ips_rxshft.v ../src/ips_regs.v ../src/ips_timer.v ../src/ips_ram.v ../src/ips_ram_ctrl.v ../src/ips_seq.v ../src/ips_fifo.v ../src/ips_thread.v ../src/ips.v
 
 synth_xilinx -top ips -family xc7 -flatten -iopad
 

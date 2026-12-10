@@ -7,8 +7,8 @@
  *   ui_in[1]  RW         read = 1, write = 0
  *   ui_in[2]  PROG       programming cycle (A_D bus owns uio)
  *   ui_in[3]  REG_SRAM   SRAM = 1, register = 0
- *   ui_in[7:4] GPI[3:0]  general inputs (UART RX, RMII RX, ULPI DIR ...)
- *   uo_out    GPO[7:0]   general outputs (SPI CS/SCLK, UART TX, RMII TX ...)
+ *   ui_in[7:4] GPI[3:0]  general inputs (UART RX, ULPI DIR ...)
+ *   uo_out    GPO[7:0]   general outputs (SPI CS/SCLK, UART TX ...)
  *   uio       GPIO[7:0]  A_D bus while PROG = 1, protocol data pins otherwise
  */
 

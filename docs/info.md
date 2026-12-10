@@ -11,9 +11,8 @@ You can also include images in this folder and reference them in the markdown. E
 
 IPS (Intelligent Peripheral Sequencer) is a micro-coded serial interface engine. It has three threads. Each thread has
 its own sequencer, a 256 x 32 micro-code SRAM (IHP `RM_IHPSG13_1P_256x32` macro), a register block, a clock
-generator, a timer, and transmit and receive shift registers. Threads 0 and 1 also have 8-deep transmit and receive
-FIFOs. The micro-code sets the protocol, so a thread can run SPI, I2C, I2S/PCM or UART, master or slave. Thread 2
-also has an RMII Ethernet MAC with a 1024 x 32 frame buffer (IHP `RM_IHPSG13_1P_1024x32` macro).
+generator, a timer, transmit and receive shift registers, and 8-deep transmit and receive FIFOs. The micro-code
+sets the protocol, so a thread can run SPI, I2C, I2S/PCM or UART, master or slave.
 
 Up to three threads run different interfaces at the same time. If two threads select the same interface, the lower
 numbered thread drives the pins.
@@ -35,9 +34,11 @@ A host programs the IPS through an 8-bit multiplexed address/data bus (A_D) on `
 SRAM writes go to the micro-code SRAM of every thread. SRAM reads return thread 0's copy.
 
 **Quick check.** Write a value to register `0x01` (`CLKGEN_VAL`) of thread 0, then read it back. The cocotb tests in
-`test/test.py` do this for every thread, and also write and read back the SRAM.
+`test/test.py` do this for every thread, and also write and read back the SRAM. They then check the pin routing
+of every interface mode and run real SPI, I2C and UART traffic with the micro-code in `src/ram.dat`, against
+pin-level models of a serial flash, an EEPROM and a UART (`test/models.py`).
 
 ## External hardware
 
 Depends on the interface the micro-code selects: an SPI flash (for example AT26DF), an I2C EEPROM (for example
-24LC64), an I2S/PCM codec, a UART, or an RMII Ethernet PHY. A host microcontroller drives the programming bus.
+24LC64), an I2S/PCM codec or a UART. A host microcontroller drives the programming bus.

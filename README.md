@@ -2,7 +2,7 @@
 
 # IPS: Intelligent Peripheral Sequencer (Tiny Tapeout, IHP SG13CMOS5L)
 
-IPS is a three-thread, micro-coded serial interface engine (SPI, I2C, I2S/PCM, UART, RMII Ethernet). This repository
+IPS is a three-thread, micro-coded serial interface engine (SPI, I2C, I2S/PCM, UART). This repository
 is set up as a [Tiny Tapeout](https://tinytapeout.com) project for the IHP SG13CMOS5L process, in an 8x4 tile.
 
 - [Datasheet: how it works and how to test it](docs/info.md)
@@ -14,27 +14,25 @@ is set up as a [Tiny Tapeout](https://tinytapeout.com) project for the IHP SG13C
 |---|---|
 | [src/project.v](src/project.v) | Tiny Tapeout top module `tt_um_arshadri_ips`, a thin wrapper around `ips` |
 | [src/](src/) | The IPS RTL (`ips.v` and its sub-modules, `ips_defs.vh`) |
-| [src/sram_bb.v](src/sram_bb.v) | Blackbox declarations of the two IHP SRAM macros, for synthesis and linting |
+| [src/sram_bb.v](src/sram_bb.v) | Blackbox declaration of the IHP SRAM macro, for synthesis and linting |
 | [src/config.json](src/config.json) | LibreLane configuration: clock, macro placement, SRAM power |
 | [src/pdn_cfg.tcl](src/pdn_cfg.tcl), [librelane_plugin_sram_pdn.py](librelane_plugin_sram_pdn.py), [odb_stripes.py](odb_stripes.py) | SRAM power delivery, from Tiny Tapeout's [ttihp-cmos5l-sram-example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example) |
 | [info.yaml](info.yaml) | Project metadata, source list and pinout |
-| [test/](test/) | cocotb tests through the A_D programming bus, with the IHP SRAM models |
+| [test/](test/) | cocotb tests through the A_D programming bus, with the IHP SRAM models: registers, SRAM, pin routing, and SPI, I2C and UART traffic against device models |
 | [syn/](syn/) | Yosys gate count and area scripts (outside the Tiny Tapeout flow) |
 
 `src/ips_lfsr.v`, `src/ips_lfsr_ram.v` and `src/ram.dat` are not part of the hardened design.
 
 ## SRAM macros
 
-The design uses five IHP SRAM macros:
+The design uses three IHP SRAM macros:
 
 | Macro | Instances | Size (µm) | Use |
 |---|---|---|---|
 | `RM_IHPSG13_1P_256x32_c2_bm_bist` | 3 | 416.64 × 118.78 | Micro-code SRAM, one per thread |
-| `RM_IHPSG13_1P_1024x32_c2_bm_bist` | 1 | 416.64 × 336.46 | Ethernet frame buffer (thread 2) |
 
-The three 256x32 macros sit along the bottom edge of the tile, with their pins facing up. The 1024x32 macro
-sits at the top right, above thread 2's micro-code SRAM, with its pins facing down. The top left stays free for
-the tile's I/O pins. The logic goes in between.
+The three 256x32 macros sit along the bottom edge of the tile, with their pins facing up. The logic goes above
+them.
 
 The SRAM power scheme comes from Tiny Tapeout's example. The example notes that it has not been proven in silicon yet.
 
