@@ -76,6 +76,10 @@
   "//": "No extra stripe pairs over the bit-cell arrays: every stripe runs the full tile height, so the extra",
   "//": "pairs take Metal4 tracks from the logic. IR drop without them was < 0.3 mV.",
   "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": false,
+  "//": "In the bit-cell arrays a VDD! pin and a VDDARRAY! pin share a column, with a Metal4 obstruction bar between",
+  "//": "them, so ExtendPowerStripes splits those VPWR stripes around the bar. The VDDARRAY! halves face the die's",
+  "//": "bottom edge and are fed by a Metal3 strap below each macro (y = 1.08 to 3.28 um), joined to the band's",
+  "//": "full-height VDD! stripes. sg13cmos5l has no Metal5, and TopMetal1 is reserved for the chip's power grid.",
 
   "//": "Keep signal routing off Metal4 over the macros. The macros' LEF blocks Metal4 only in strips, so the",
   "//": "router ran wires through the gaps and shorted into the SRAM and its power stripes.",
