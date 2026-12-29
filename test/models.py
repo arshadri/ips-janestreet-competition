@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Pin-level models of the devices on the IPS protocol pins, for test.py.
+# Pin-level models of the devices on the IPS protocol pins, for the cocotb
+# tests (test*.py).
 #
 # Pads.run() is one coroutine that, once per clock (on the falling edge, half
 # a clock after the IPS outputs change), reads the IPS outputs, steps every
@@ -10,7 +11,7 @@
 #            it is high (pull-up). This covers push-pull SPI data, where only
 #            one side drives at a time, and open-drain I2C SDA.
 #   ui_in[4] (GPI0) : UART RX, from the UART model.
-# While PROG is high the uio pins are the A_D bus: the bus helpers in test.py
+# While PROG is high the uio pins are the A_D bus: the bus helpers in common.py
 # own uio_in, and the models ignore the uio lines.
 #
 # The models use only the pins, never internal signals, so they also work on
@@ -24,7 +25,7 @@ PROG = 1 << 2  # ui_in[2]
 class Pads:
     def __init__(self, dut, pins):
         self.dut = dut
-        self.pins = pins  # test.py's idle levels, kept in step for GPI0
+        self.pins = pins  # common.py idle levels, kept in step for GPI0
         self.devices = []
         self.dev_uio = 0xFF  # lines the devices leave high (1) or pull low (0)
         self.line = 0xFF  # uio line levels in the last step
@@ -74,13 +75,24 @@ class SpiFlash:
     falling. CS_N is uo[0], SCK is uo[1].
       0x9F            JEDEC ID: 4 bytes
       0x03 a2 a1 a0   read memory from address a2:a1:a0
-    Bytes it receives go to `received`, one list per transaction."""
+      0x05            read the status register
+      0x06            write enable (sets WEL when CS rises)
+      0x39 a2 a1 a0   unprotect the sector holding a2:a1:a0 (needs WEL;
+                      clears WEL), like the AT25DF041A
+    Bytes it receives go to `transactions`, one list per transaction.
+    Status register: [3:2] SWP = 11 all sectors protected, 01 some, 00 none;
+    [1] WEL; [4] WPP (WP pin high). Power-up value 0x1C."""
 
     DATA = 0
     JEDEC_ID = [0x1F, 0x04, 0x00, 0x00]
+    # AT25DF041A sectors: seven of 64 KB, then 32 KB, 8 KB, 8 KB, 16 KB
+    SECTOR_STARTS = [0x00000, 0x10000, 0x20000, 0x30000, 0x40000, 0x50000, 0x60000,
+                     0x70000, 0x78000, 0x7A000, 0x7C000]
 
     def __init__(self, memory):
         self.memory = memory
+        self.protected = [True] * len(self.SECTOR_STARTS)
+        self.wel = False
         self.transactions = []
         self.cs_rises = 0
         self.edges_cs = 0  # SCK edges while CS is low
@@ -89,9 +101,29 @@ class SpiFlash:
         self._sck = None
         self._reply = []
 
+    @property
+    def status(self):
+        n = sum(self.protected)
+        swp = 0b11 if n == len(self.protected) else 0b01 if n else 0b00
+        return 0x10 | (swp << 2) | (int(self.wel) << 1)
+
+    def sector(self, addr):
+        return max(i for i, s in enumerate(self.SECTOR_STARTS) if s <= (addr & 0x7FFFF))
+
+    def _execute(self, rx):
+        """Commands that take effect when CS rises."""
+        if rx == [0x06]:
+            self.wel = True
+        elif len(rx) == 4 and rx[0] == 0x39:
+            if self.wel:
+                self.protected[self.sector((rx[1] << 16) | (rx[2] << 8) | rx[3])] = False
+            self.wel = False
+
     def _reply_for(self, rx):
         if rx and rx[0] == 0x9F:
             return [None] + self.JEDEC_ID
+        if rx and rx[0] == 0x05:
+            return [None, self.status]
         if len(rx) >= 4 and rx[0] == 0x03:
             a = (rx[1] << 16) | (rx[2] << 8) | rx[3]
             return [None] * 4 + [self.memory.get(a + i, 0xFF) for i in range(16)]
@@ -111,6 +143,8 @@ class SpiFlash:
             self._shift = 0
         elif cs and not self._cs:  # CS rises
             self.cs_rises += 1
+            if self.transactions:
+                self._execute(self.transactions[-1])
             self.pads.drive_uio(self.DATA, 1)
         if not cs and self._sck is not None and sck != self._sck:
             rx = self.transactions[-1]
@@ -139,6 +173,7 @@ class I2cEeprom:
         self.memory = {}
         self.starts = 0
         self.stops = 0
+        self.last_change = 0
         self._scl = 1
         self._sda = 1
         self._idle()
@@ -162,6 +197,8 @@ class I2cEeprom:
             return  # uio is the A_D bus
         scl = (uo >> 3) & 1
         sda = (line >> self.SDA) & 1
+        if scl != self._scl or sda != self._sda:
+            self.last_change = self.pads.clocks  # Pads clock count of the last SCL/SDA change
         if scl and self._scl and sda != self._sda:
             if not sda:  # START or repeated START
                 self.starts += 1
@@ -216,20 +253,45 @@ class I2cEeprom:
 
 
 class Uart:
-    """UART line partner, 8N1, LSB first, `bit_clks` clocks per bit.
-    Receives on uo[6] (IPS TX) into `received` as (byte, stop bit) tuples, and
+    """UART line partner, LSB first, `bit_clks` clocks per bit; 8N1 unless
+    configure() sets another frame format.
+    Receives on uo[6] (IPS TX) into `received` as (byte, first stop bit)
+    tuples, with the parity / framing check of each frame in `frames`, and
     sends on GPI0 (IPS RX) whatever is queued with send()."""
 
     def __init__(self, bit_clks):
-        self.bit_clks = bit_clks
         self.received = []
+        self.frames = []  # per received frame: dict(data, parity_error, framing_error)
         self._tx_levels = []  # levels to drive on GPI0, one per clock
         self._rx_t = None
+        self.configure(bit_clks)
 
-    def send(self, byte, stop=1, gap=0):
-        frame = [0] + [(byte >> i) & 1 for i in range(8)] + [stop]
-        for level in frame:
-            self._tx_levels += [level] * self.bit_clks
+    def configure(self, bit_clks, wl=8, parity=None, stop_bits=1, scale=1.0):
+        """Frame format, both directions: wl data bits (5 to 8), parity None,
+        "even" or "odd", 1 or 2 stop bits. The receiver runs at bit_clks
+        clocks per bit, the sender at bit_clks / scale (scale 1.02 sends 2%
+        fast)."""
+        self.bit_clks = bit_clks
+        self.wl = wl
+        self.parity = parity
+        self.stop_bits = stop_bits
+        self.tx_bit_clks = bit_clks / scale
+
+    def _parity_bit(self, data):
+        ones = bin(data).count("1")
+        return (ones & 1) if self.parity == "even" else (~ones & 1)
+
+    def send(self, byte, stop=1, gap=0, bad_parity=False):
+        """Queue one frame; stop is the level of its stop bits (0 for a
+        framing error), bad_parity inverts its parity bit."""
+        data = byte & ((1 << self.wl) - 1)
+        frame = [0] + [(data >> i) & 1 for i in range(self.wl)]
+        if self.parity:
+            frame.append(self._parity_bit(data) ^ int(bad_parity))
+        frame += [stop] * self.stop_bits
+        # Bit k lasts from round(k * tx_bit_clks) to round((k + 1) * tx_bit_clks)
+        n = round(len(frame) * self.tx_bit_clks)
+        self._tx_levels += [frame[min(int(c / self.tx_bit_clks), len(frame) - 1)] for c in range(n)]
         self._tx_levels += [1] * gap
 
     def hold(self, level, clks):
@@ -252,7 +314,17 @@ class Uart:
         n, r = divmod(self._rx_t, self.bit_clks)
         if r == self.bit_clks // 2 and n >= 1:
             self._rx_bits.append(tx)
-            if len(self._rx_bits) == 9:
-                byte = sum(b << i for i, b in enumerate(self._rx_bits[:8]))
-                self.received.append((byte, self._rx_bits[8]))
+            npar = 1 if self.parity else 0
+            if len(self._rx_bits) == self.wl + npar + self.stop_bits:
+                bits = self._rx_bits
+                byte = sum(b << i for i, b in enumerate(bits[: self.wl]))
+                stops = bits[self.wl + npar :]
+                self.received.append((byte, stops[0]))
+                self.frames.append(
+                    {
+                        "data": byte,
+                        "parity_error": bool(npar) and bits[self.wl] != self._parity_bit(byte),
+                        "framing_error": not all(stops),
+                    }
+                )
                 self._rx_t = None
