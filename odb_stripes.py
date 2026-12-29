@@ -21,6 +21,18 @@
 # one crossing an SRAM-aligned macro (all its rails over the SRAM on the
 # SRAM's columns, e.g. CFGMEM_IHP_LEFT16_SRAM) lands on one of its rails.
 #
+# Split columns: in the IHP SRAM's bit-cell arrays a supply column is the
+# periphery's VDD! pin and the array's VDDARRAY! pin on the same x, with a
+# Metal4 obstruction bar (internal macro metal) between them.  A full-height
+# stripe there runs through that bar (PSM-0043 shorts, PSM-0069 on VPWR in
+# the IR drop step), so such a column gets one stripe segment per pin, cut
+# clear of the bar.  The segment that faces a core edge with no rows beyond
+# it (the macro sits on that edge) is fed by a horizontal strap on
+# --strap-layer in the strip between the die edge and the macro, joined to
+# the macro's full-height columns of the same net (the band's VDD!).  The
+# segments carry no pin boxes, so the full-height stripes stay the only power
+# ports (the Tiny Tapeout pin check wants every port to reach both edges).
+#
 # It finishes by leaving exactly one full-height box per stripe x: the
 # abstract LEF turns every Metal4 power box into a PORT rect, and the Tiny
 # Tapeout pin check rejects a power port rect that stops short of either
@@ -57,8 +69,15 @@ def is_sram(master):
                    "pair position (VGND one column right of VPWR, as the tile grid pairs them), phased so the "
                    "grid's own pairs stay: about half the array stripes of --sram-all-columns.  The macro's "
                    "standard-cell band keeps only what the grid and the two-pair minimum give it")
+@click.option("--strap-layer", default="Metal3", help="Layer of the horizontal strap that feeds split SRAM column "
+              "segments cut off from the grid (below the macro, between the die edge and the macro)")
+@click.option("--strap-width", "strap_width_um", default=2.2, type=float, help="Width (um) of that strap")
+@click.option("--strap-spacing", "strap_spacing_um", default=0.5, type=float, help="Spacing (um) from the strap to the macro edge")
+@click.option("--split-gap", "split_gap_um", default=0.26, type=float, help="Spacing (um) between a split column segment "
+              "and the macro's obstruction it is cut around (the macro's own pin-to-obstruction gap is 0.26 um)")
 @click_odb
-def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin, sram_all_columns, sram_array_every_other):
+def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin, sram_all_columns, sram_array_every_other,
+           strap_layer, strap_width_um, strap_spacing_um, split_gap_um):
     if sram_all_columns and sram_array_every_other:
         raise click.ClickException("--sram-all-columns already covers every column; drop --sram-array-every-other")
     block = reader.block
@@ -260,6 +279,13 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
     def xkey(b):
         return int(((b.xMin() + b.xMax()) // 2) // (0.01 * dbu))   # stripe centre, 0.01 um bins
 
+    # Partial-height stripe boxes drawn on purpose (split SRAM column segments
+    # and the stubs down to a strap): tidy() neither drops nor extends them
+    protected = set()
+
+    def box_key(b):
+        return (b.xMin(), b.yMin(), b.xMax(), b.yMax())
+
     def tidy(net_name, swire, bpin, rails):
         """Leave exactly one full-height stripe box (and one pin box) per
         stripe x.  The abstract LEF exports every Metal4 power box as a PORT
@@ -278,6 +304,7 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
             b for b in swire.getWires()
             if b.getTechLayer() is not None and b.getTechLayer().getName() == layer
             and (b.yMax() - b.yMin()) > (b.xMax() - b.xMin())
+            and box_key(b) not in protected
         ]
         vias = [b for b in swire.getWires() if b.getTechLayer() is None]
         pboxes = []
@@ -539,6 +566,83 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
         if inst.getMaster().isBlock() and is_sram(inst.getMaster()):
             sram_alloc[inst.getName()] = allocate_sram(inst, grid)
 
+    # ---- IHP SRAM columns that cross an obstruction of the macro on the
+    # stripe layer (the bar between an array's VDD! and VDDARRAY! pins):
+    # one segment per side of the bar, and a strap for a segment cut off
+    # from the grid (see the header).
+    strap_lyr = tech.findLayer(strap_layer)
+    if strap_lyr is None:
+        raise click.ClickException(f"strap layer {strap_layer} not found")
+    strap_vias = by_pair.get((strap_layer, layer), [])
+    split_gap = int(split_gap_um * dbu)
+    strap_w = int(strap_width_um * dbu)
+    strap_sp = int(strap_spacing_um * dbu)
+    core_tol = int(1.0 * dbu)
+    min_seg = int(1.0 * dbu)
+    die_ylo = block.getDieArea().yMin()
+
+    def macro_obs(inst):
+        """the macro's obstruction rects on its power column layer, tile coordinates"""
+        master = inst.getMaster()
+        ib = inst.getBBox()
+        ox, oy, h = ib.xMin(), ib.yMin(), master.getHeight()
+        flipped = inst.getOrient() == "MX"
+        out = []
+        for box in master.getObstructions():
+            if box.getTechLayer() is None or box.getTechLayer().getName() != sram_layer:
+                continue
+            if flipped:
+                y0, y1 = oy + h - box.yMax(), oy + h - box.yMin()
+            else:
+                y0, y1 = oy + box.yMin(), oy + box.yMax()
+            out.append((ox + box.xMin(), y0, ox + box.xMax(), y1))
+        return out
+
+    def plan_split(inst, cols):
+        """{column: None (one full-height stripe) or [(y0, y1, to_strap)]} and the
+        strap's y range (None when no segment needs it)."""
+        ib = inst.getBBox()
+        obs = macro_obs(inst) if same_layer else []
+        at_bottom = ib.yMin() <= ylo + core_tol      # no rows below the macro
+        at_top = ib.yMax() >= yhi - core_tol         # no rows above it
+        sy1 = ib.yMin() - strap_sp
+        sy0 = sy1 - strap_w
+        plans, strap = {}, None
+        for c in cols:
+            cuts = sorted((y0 - split_gap, y1 + split_gap) for (x0, y0, x1, y1) in obs if x0 < c[1] and x1 > c[0])
+            if not cuts:
+                plans[c] = None
+                continue
+            if at_top:
+                raise click.ClickException(
+                    f"{inst.getName()}: the column at x={(c[0]+c[1])/2/dbu:.2f} um is split by a macro obstruction and the "
+                    f"macro sits on the top core edge: only a strap below the macro is supported")
+            lo = sy0 if at_bottom else ylo
+            segs, y = [], lo
+            for (a, b) in cuts:
+                if a - y >= min_seg:
+                    segs.append((y, a))
+                y = max(y, b)
+            if yhi - y >= min_seg:
+                segs.append((y, yhi))
+            plans[c] = [(y0, y1, at_bottom and y0 == lo) for (y0, y1) in segs]
+            if at_bottom and plans[c] and plans[c][0][2]:
+                strap = (sy0, sy1)
+        if strap is not None:
+            if sy0 < die_ylo + int(0.3 * dbu):
+                raise click.ClickException(
+                    f"{inst.getName()}: no room for a {strap_width_um} um strap between the die edge and the macro")
+            if not strap_vias:
+                raise click.ClickException(f"no via master between {strap_layer} and {layer} in the design")
+        return plans, strap
+
+    split_plans = {}
+    for inst in block.getInsts():
+        if inst.getMaster().isBlock() and is_sram(inst.getMaster()):
+            split_plans[inst.getName()] = {nn: plan_split(inst, sram_alloc[inst.getName()][nn]) for nn in ("VPWR", "VGND")}
+            if all(split_plans[inst.getName()][nn][1] is not None for nn in ("VPWR", "VGND")):
+                raise click.ClickException(f"{inst.getName()}: both nets need a strap below the macro; only one fits")
+
     for net_name in ("VPWR", "VGND"):
         net = block.findNet(net_name)
         if net is None:
@@ -615,22 +719,64 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
                     elif lyr.getName() not in (layer, "Metal1") and (b.xMax() - b.xMin()) < (b.yMax() - b.yMin()) * 8:
                         odb.dbSBox_destroy(b)      # pdngen's small patch on an intermediate layer of that via stack
                 stripes = [b for b in stripes if b not in crossing]
+                plans, strap = split_plans[inst.getName()][net_name]
+                fed = []                      # columns joined to the strap
+                n_split = 0
                 for c in columns:
-                    stripes.append(odb.dbSBox_create(swire, m, c[0], ylo, c[1], yhi, "STRIPE"))
-                    if bpin is not None:
-                        odb.dbBox_create(bpin, m, c[0], ylo, c[1], yhi)
+                    cx = (c[0] + c[1]) // 2
+                    segs = plans[c]
+                    if segs is None:
+                        stripes.append(odb.dbSBox_create(swire, m, c[0], ylo, c[1], yhi, "STRIPE"))
+                        if bpin is not None:
+                            odb.dbBox_create(bpin, m, c[0], ylo, c[1], yhi)
+                        segs = [(ylo, yhi, False)]
+                        if strap is not None:
+                            # stub from the strap up into the full-height stripe
+                            sb = odb.dbSBox_create(swire, m, c[0], strap[0], c[1], ylo + core_tol, "STRIPE")
+                            protected.add(box_key(sb))
+                            fed.append(c)
+                    else:
+                        # segments, no pin boxes: the pin check wants every power
+                        # port rect to reach both edges
+                        n_split += 1
+                        for (y0, y1, to_strap) in segs:
+                            sb = odb.dbSBox_create(swire, m, c[0], y0, c[1], y1, "STRIPE")
+                            protected.add(box_key(sb))
+                            stripes.append(sb)
+                            if to_strap:
+                                fed.append(c)
                     added += 1
                     # rail vias where the new stripe crosses a Metal1 rail outside the macro
-                    cx = (c[0] + c[1]) // 2
                     for r in rails:
                         if r.xMin() <= cx <= r.xMax() and (r.yMax() <= ib.yMin() or r.yMin() >= ib.yMax()):
                             ry = (r.yMin() + r.yMax()) // 2
-                            if near_pin_face(cx, ry):
+                            if near_pin_face(cx, ry) or not any(y0 <= ry <= y1 for (y0, y1, _) in segs):
                                 continue
                             for via in rail_vias:
                                 odb.dbSBox_create(swire, via, cx, ry, "STRIPE")
                 print(f"[INFO] {inst.getName()}: {net_name}: {removed} tile stripes replaced by {len(columns)} on the macro's tracks "
-                      f"({len(rail_vias)} via masters per rail crossing)")
+                      f"({len(rail_vias)} via masters per rail crossing), {n_split} of them split around the macro's "
+                      f"{layer} obstructions")
+                if strap is not None:
+                    sy0, sy1 = strap
+                    via = min(strap_vias, key=height)
+                    vh = height(via)
+                    sx0 = min(c[0] for c in fed)
+                    sx1 = max(c[1] for c in fed)
+                    odb.dbSBox_create(swire, strap_lyr, sx0, sy0, sx1, sy1, "STRIPE")
+                    row_pitch = vh + int(0.2 * dbu)
+                    n_rows = max(1, (sy1 - sy0) // row_pitch)
+                    first = (sy0 + sy1) // 2 - (n_rows - 1) * row_pitch // 2
+                    for c in fed:
+                        for i in range(n_rows):
+                            odb.dbSBox_create(swire, via, (c[0] + c[1]) // 2, first + i * row_pitch, "STRIPE")
+                    n_full = sum(1 for c in fed if plans[c] is None)
+                    if n_full == 0:
+                        print(f"[WARNING] {inst.getName()}: {net_name}: the {strap_layer} strap has no full-height column "
+                              f"to feed it: its segments stay cut off from the grid")
+                    print(f"[INFO] {inst.getName()}: {net_name}: {strap_layer} strap at y={sy0/dbu:.2f}-{sy1/dbu:.2f} um, "
+                          f"x={sx0/dbu:.2f}-{sx1/dbu:.2f} um joins {len(fed) - n_full} split segments to {n_full} full-height "
+                          f"columns ({n_rows} rows of {via.getName()} each)")
                 continue
 
             # ---- CFGMEM-style macro: stripes on the tile grid pass straight through

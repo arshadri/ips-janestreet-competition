@@ -1,7 +1,5 @@
 `include "ips_defs.vh"
- module ips_thread #(
-        parameter ETH = 0             // 1 = this thread has the Ethernet MAC
-        ) (
+ module ips_thread (
    // input
         clk,                          // from top
         rst_n,                        // from top
@@ -19,10 +17,6 @@
 
         sdata_in,                     // from ips_iomux
 
-        eth_crs_dv,                   // from ips_iomux, RMII
-        eth_rxd,                      // from ips_iomux, RMII
-        eth_rx_er,                    // from ips_iomux, RMII
-
    // output
         rd_ips_data,                  // to ips_axi
         rd_ips_rdy,                   // to ips_axi
@@ -39,10 +33,6 @@
         frame_out,                    // to ips_iomux
         frame_oe_n,                   // to ips_iomux
         ips_md,                       // to mode decode
-
-        eth_ref_clk,                  // to ips_iomux, RMII
-        eth_tx_en,                    // to ips_iomux, RMII
-        eth_txd,                      // to ips_iomux, RMII
 
         tx_fifo_full,                 // to top
         tx_fifo_empty,                // to top
@@ -69,10 +59,6 @@
 
   input         sdata_in;             // Serial data in from ips_iomux
 
-  input         eth_crs_dv;           // RMII carrier sense / data valid
-  input   [1:0] eth_rxd;              // RMII receive data
-  input         eth_rx_er;            // RMII receive error
-
 /*******************************************************************************
   outputs
 *******************************************************************************/
@@ -91,10 +77,6 @@
   output        frame_out;            // Frame out
   output        frame_oe_n;           // Frame out wire enable
   output  [4:0] ips_md;               // Interface mode in which ips is func.
-
-  output        eth_ref_clk;          // RMII 50 MHz reference clock
-  output        eth_tx_en;            // RMII transmit enable
-  output  [1:0] eth_txd;              // RMII transmit data
 
   output        tx_fifo_full;         // Transmit FIFO full
   output        tx_fifo_empty;        // Transmit FIFO empty
@@ -171,10 +153,6 @@
   logic   [5:0] wr_reg_addr;          // Register write address
   logic   [5:0] rd_reg_addr;          // Register read address
   logic  [31:0] regs_rd_data;         // Read data from ips_regs
-  logic  [31:0] eth_rd_data;          // Read data from ips_eth
-  logic         eth_rd_hit;           // Last register read was an ETH reg.
-  logic         eth_tx_done;          // Ethernet frame sent
-  logic         eth_rx_done;          // Ethernet frame received
   logic         i2c_md;               // Thread is an I2C master
   logic         spi_md;               // Thread is an SPI master
   logic         sclk_gen;             // Clock generator output
@@ -210,10 +188,7 @@
   assign rd_reg_addr = {1'b0, rd_addr[4:0]};
 
 /*******************************************************************************
-  Transmit and receive FIFOs. The Ethernet thread (ETH = 1) has none: its
-  MAC has its own frame buffers, and its serial engine (MDIO) works one
-  word at a time: a DATAT write loads the transmit shift register directly
-  and DATAR returns the last word received.
+  Transmit and receive FIFOs.
 *******************************************************************************/
   // rx_data is registered on rx_sdone, so push one cycle later
   always @ (posedge clk or negedge rst_n)
@@ -226,76 +201,60 @@
 
   assign rx_pop = rd_en & rd_reg_sel & (rd_reg_addr == `DATAR);
 
-  generate
-    if (!ETH)
-    begin : g_fifo
-    /*******************************************************************************
-      IPS Transmit FIFO: a DATAT write pushes the word. The head is loaded into
-      ips_txshft whenever the shift register is free.
-    *******************************************************************************/
-      ips_fifo ips_tx_fifo (
-       // inputs
-            .clk              (clk),              // from top
-            .rst_n            (rst_n),            // from top
+/*******************************************************************************
+  IPS Transmit FIFO: a DATAT write pushes the word. The head is loaded into
+  ips_txshft whenever the shift register is free.
+*******************************************************************************/
+  ips_fifo ips_tx_fifo (
+   // inputs
+        .clk              (clk),              // from top
+        .rst_n            (rst_n),            // from top
 
-            .flush            (shft_rst),         // from ips_regs
-            .push             (tx_load),          // from ips_regs
-            .wdata            (tx_data),          // from ips_regs
-            .pop              (tx_shft_load),     // from transmit load control
+        .flush            (shft_rst),         // from ips_regs
+        .push             (tx_load),          // from ips_regs
+        .wdata            (tx_data),          // from ips_regs
+        .pop              (tx_shft_load),     // from transmit load control
 
-       // outputs
-            .rdata            (tx_fifo_data),     // to ips_txshft
-            .full             (tx_fifo_full),     // to top
-            .empty            (tx_fifo_empty)     // to top
-            );
+   // outputs
+        .rdata            (tx_fifo_data),     // to ips_txshft
+        .full             (tx_fifo_full),     // to top
+        .empty            (tx_fifo_empty)     // to top
+        );
 
-      // Load the next word once the previous one has been shifted out
-      assign tx_shft_load = ~tx_fifo_empty & ~tx_shft_busy;
+  // Load the next word once the previous one has been shifted out
+  assign tx_shft_load = ~tx_fifo_empty & ~tx_shft_busy;
 
-      always @ (posedge clk or negedge rst_n)
-      begin
-        if (~rst_n)
-          tx_shft_busy <= 1'b0;
-        else if (shft_rst)
-          tx_shft_busy <= 1'b0;
-        else if (tx_shft_load)
-          tx_shft_busy <= 1'b1;
-        else if (tx_sdone)
-          tx_shft_busy <= 1'b0;
-      end
+  always @ (posedge clk or negedge rst_n)
+  begin
+    if (~rst_n)
+      tx_shft_busy <= 1'b0;
+    else if (shft_rst)
+      tx_shft_busy <= 1'b0;
+    else if (tx_shft_load)
+      tx_shft_busy <= 1'b1;
+    else if (tx_sdone)
+      tx_shft_busy <= 1'b0;
+  end
 
-    /*******************************************************************************
-      IPS Receive FIFO: a completed receive word is pushed. A DATAR read returns
-      the head and pops it.
-    *******************************************************************************/
-      ips_fifo ips_rx_fifo (
-       // inputs
-            .clk              (clk),              // from top
-            .rst_n            (rst_n),            // from top
+/*******************************************************************************
+  IPS Receive FIFO: a completed receive word is pushed. A DATAR read returns
+  the head and pops it.
+*******************************************************************************/
+  ips_fifo ips_rx_fifo (
+   // inputs
+        .clk              (clk),              // from top
+        .rst_n            (rst_n),            // from top
 
-            .flush            (shft_rst),         // from ips_regs
-            .push             (rx_push),          // from ips_rxshft
-            .wdata            (rx_data),          // from ips_rxshft
-            .pop              (rx_pop),           // from ips_axi
+        .flush            (shft_rst),         // from ips_regs
+        .push             (rx_push),          // from ips_rxshft
+        .wdata            (rx_data),          // from ips_rxshft
+        .pop              (rx_pop),           // from ips_axi
 
-       // outputs
-            .rdata            (rx_fifo_data),     // to ips_regs
-            .full             (rx_fifo_full),     // to top
-            .empty            (rx_fifo_empty)     // to top
-            );
-    end
-    else
-    begin : g_no_fifo
-      assign tx_fifo_data  = tx_data;     // DATAT straight to ips_txshft
-      assign tx_shft_load  = tx_load;
-      assign tx_fifo_full  = 1'b0;
-      assign tx_fifo_empty = 1'b1;
-      assign tx_shft_busy  = 1'b0;
-      assign rx_fifo_data  = rx_data;     // DATAR = last word received
-      assign rx_fifo_full  = 1'b0;
-      assign rx_fifo_empty = 1'b1;
-    end
-  endgenerate
+   // outputs
+        .rdata            (rx_fifo_data),     // to ips_regs
+        .full             (rx_fifo_full),     // to top
+        .empty            (rx_fifo_empty)     // to top
+        );
 
 /*******************************************************************************
   Level conditions for the micro-code (selected by bits 3:0 of a CMPI or
@@ -354,8 +313,8 @@
         .wr_data          (wr_data),          // from ips_axi
         .rd_en            (rd_en),            // from ips_axi
         .rd_addr          (rd_addr),          // from ips_axi
-        .rx_sdone         (rx_sdone | eth_rx_done), // from ips_rxshft, ips_eth
-        .tx_sdone         (tx_sdone | eth_tx_done), // from ips_txshft, ips_eth
+        .rx_sdone         (rx_sdone),         // from ips_rxshft
+        .tx_sdone         (tx_sdone),         // from ips_txshft
         .tx_shft_en       (rxtx_pos),         // from ips_txshft
         .lvl_cond         (lvl_cond),         // from level conditions
 
@@ -531,10 +490,9 @@
         );
 
 /*******************************************************************************
-  Register read mux: Ethernet registers come from ips_eth
+  Register read mux: STAT is built here, everything else comes from ips_regs
 *******************************************************************************/
-  assign rd_reg_data = eth_rd_hit ? eth_rd_data :
-                       stat_hit   ? stat_data   : regs_rd_data;
+  assign rd_reg_data = stat_hit ? stat_data : regs_rd_data;
 
 /*******************************************************************************
   STAT register (read only): [0] routine running (micro-code BSY),
@@ -555,51 +513,5 @@
                     tx_fifo_empty, 1'b0, ips_bsy};
     end
   end
-
-/*******************************************************************************
-  Ethernet MAC (thread with ETH = 1 only). Transmit is started by the TXS_EN
-  micro-code bit and reports done on TXS_DN; receive runs on its own and
-  pulses RXS_DN for each frame it keeps.
-*******************************************************************************/
-  generate
-    if (ETH)
-    begin : g_eth
-      ips_eth ips_eth (
-   // inputs
-        .clk              (clk),              // from top
-        .rst_n            (rst_n),            // from top
-        .wr_reg_sel       (wr_reg_sel),       // from ips_axi
-        .wr_en            (wr_en),            // from ips_axi
-        .wr_addr          (wr_addr[4:0]),     // from ips_axi
-        .wr_data          (wr_data),          // from ips_axi
-        .rd_reg_sel       (rd_reg_sel),       // from ips_axi
-        .rd_en            (rd_en),            // from ips_axi
-        .rd_addr          (rd_addr[4:0]),     // from ips_axi
-        .tx_start         (tx_en),            // from ips_seq
-        .seq_bsy          (ips_bsy),          // from ips_seq
-        .crs_dv           (eth_crs_dv),       // from ips_iomux
-        .rxd              (eth_rxd),          // from ips_iomux
-        .rx_er            (eth_rx_er),        // from ips_iomux
-   // outputs
-        .rd_data          (eth_rd_data),      // to register read mux
-        .rd_hit           (eth_rd_hit),       // to register read mux
-        .tx_done          (eth_tx_done),      // to ips_seq
-        .rx_done          (eth_rx_done),      // to ips_seq
-        .ref_clk          (eth_ref_clk),      // to ips_iomux
-        .tx_en            (eth_tx_en),        // to ips_iomux
-        .txd              (eth_txd)           // to ips_iomux
-        );
-    end
-    else
-    begin : g_no_eth
-      assign eth_rd_data = 32'h0;
-      assign eth_rd_hit  = 1'b0;
-      assign eth_tx_done = 1'b0;
-      assign eth_rx_done = 1'b0;
-      assign eth_ref_clk = 1'b0;
-      assign eth_tx_en   = 1'b0;
-      assign eth_txd     = 2'b00;
-    end
-  endgenerate
 
  endmodule

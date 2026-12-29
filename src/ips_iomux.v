@@ -29,14 +29,6 @@
         uart_sdata_out,               // from UART engine
         uart_sdatao_oe_n,             // from UART engine
 
-        eth_en,                       // from mode decode
-        eth_ref_clk,                  // from Ethernet MAC
-        eth_mdc,                      // from Ethernet MAC
-        eth_tx_en,                    // from Ethernet MAC
-        eth_tx_d,                     // from Ethernet MAC
-        eth_mdio_out,                 // from Ethernet MAC
-        eth_mdio_oe,                  // from Ethernet MAC
-
         usb_en,                       // from mode decode
         ulpi_cs,                      // from USB link
         ulpi_data_out,                // from USB link
@@ -49,11 +41,6 @@
         i2c_sdata_in,                 // to I2C engine
         i2s_sdata_in,                 // to I2S/PCM engine
         uart_sdata_in,                // to UART engine
-        eth_crs_dv,                   // to Ethernet MAC
-        eth_rx_d,                     // to Ethernet MAC
-        eth_rx_dv,                    // to Ethernet MAC
-        eth_rx_er,                    // to Ethernet MAC
-        eth_mdio_in,                  // to Ethernet MAC
         ulpi_dir,                     // to USB link
         ulpi_rst,                     // to USB link
         ulpi_data_in,                 // to USB link
@@ -67,32 +54,28 @@
 
 /*******************************************************************************
   Pin map when prog = 0. SPI, I2C, I2S/PCM and UART use separate pins and can
-  be enabled in any combination, each from its own engine. Ethernet and USB
-  overlap the other interfaces and are exclusive: while usb_en or eth_en is
-  set (USB first) only that interface is connected.
+  be enabled in any combination, each from its own engine. USB overlaps the
+  other interfaces and is exclusive: while usb_en is set only USB is
+  connected.
 
-           pin  SPI      I2C      I2S/PCM    UART       USB        Ethernet
-  gpi[0]    5   -        -        -          UART_RX    ULPI_DIR   CRS_DV
-  gpi[1]    6   -        -        -          -          ULPI_RST   RX_D0
-  gpi[2]    7   -        -        -          -          -          RX_D1
-  gpi[3]    8   -        -        -          -          -          (RX_DV)
-  gpo[0]    9   SPI_CS   -        -          -          CS         -
-  gpo[1]   10   SPI_CLK  -        -          -          -          MDC
-  gpo[2]   11   -        -        Frame      -          -          TX_EN
-  gpo[3]   12   -        I2C_CLK  -          -          -          TX_D0
-  gpo[4]   13   -        -        MCLK       -          -          TX_D1
-  gpo[5]   14   -        -        BCLK       -          -          REF_CLK
-  gpo[6]   15   -        -        -          UART_TX    -          -
-  gpo[7]   16   -        -        -          -          -          -
-  gpio[0]  17   SPI_D    -        -          -          ULPI_D0    MDIO
-  gpio[1]  18   -        I2C_D    -          -          ULPI_D1    RX_ER
-  gpio[2]  19   -        -        SDI/PCMI   -          ULPI_D2    -
-  gpio[3]  20   -        -        SDO/PCMO   -          ULPI_D3    -
-  gpio[7:4]     -        -        -          -          ULPI_D7:4  -
-
-  Ethernet is RMII. REF_CLK is the 50 MHz reference the MAC drives to the
-  PHY; RX_DV is not used (RMII has CRS_DV only). MDC and MDIO come from the
-  Ethernet thread's serial engine.
+           pin  SPI      I2C      I2S/PCM    UART       USB
+  gpi[0]    5   -        -        -          UART_RX    ULPI_DIR
+  gpi[1]    6   -        -        -          -          ULPI_RST
+  gpi[2]    7   -        -        -          -          -
+  gpi[3]    8   -        -        -          -          -
+  gpo[0]    9   SPI_CS   -        -          -          CS
+  gpo[1]   10   SPI_CLK  -        -          -          -
+  gpo[2]   11   -        -        Frame      -          -
+  gpo[3]   12   -        I2C_CLK  -          -          -
+  gpo[4]   13   -        -        MCLK       -          -
+  gpo[5]   14   -        -        BCLK       -          -
+  gpo[6]   15   -        -        -          UART_TX    -
+  gpo[7]   16   -        -        -          -          -
+  gpio[0]  17   SPI_D    -        -          -          ULPI_D0
+  gpio[1]  18   -        I2C_D    -          -          ULPI_D1
+  gpio[2]  19   -        -        SDI/PCMI   -          ULPI_D2
+  gpio[3]  20   -        -        SDO/PCMO   -          ULPI_D3
+  gpio[7:4]     -        -        -          -          ULPI_D7:4
 
   In slave modes the clock, chip select and frame come from the external
   master, but they sit on output-only pins, so they are neither driven nor
@@ -143,14 +126,6 @@
   input         uart_sdata_out;       // UART data out
   input         uart_sdatao_oe_n;     // UART data out enable
 
-  input         eth_en;               // Ethernet enable
-  input         eth_ref_clk;          // Ethernet RMII 50 MHz reference clock
-  input         eth_mdc;              // Ethernet management clock
-  input         eth_tx_en;            // Ethernet transmit enable
-  input   [1:0] eth_tx_d;             // Ethernet transmit data
-  input         eth_mdio_out;         // Ethernet management data out
-  input         eth_mdio_oe;          // Ethernet management data out enable
-
   input         usb_en;               // USB enable
   input         ulpi_cs;              // ULPI chip select
   input   [7:0] ulpi_data_out;        // ULPI data out
@@ -165,11 +140,6 @@
   output        i2c_sdata_in;         // I2C data in
   output        i2s_sdata_in;         // I2S/PCM data in
   output        uart_sdata_in;        // UART data in
-  output        eth_crs_dv;           // Ethernet carrier sense / data valid
-  output  [1:0] eth_rx_d;             // Ethernet receive data
-  output        eth_rx_dv;            // Ethernet receive data valid
-  output        eth_rx_er;            // Ethernet receive error
-  output        eth_mdio_in;          // Ethernet management data in
   output        ulpi_dir;             // ULPI direction
   output        ulpi_rst;             // ULPI reset
   output  [7:0] ulpi_data_in;         // ULPI data in
@@ -191,7 +161,6 @@
   logic   [7:0] pin_out;              // Protocol drive value for gpio
   logic   [7:0] pin_oe;               // Protocol output enable for gpio
   logic         usb_on;               // USB owns the pins
-  logic         eth_on;               // Ethernet owns the pins
   logic         par_on;               // Parallel interfaces own the pins
   logic         spi_on;               // SPI connected
   logic         i2c_on;               // I2C connected
@@ -203,8 +172,7 @@
   Pin ownership
 *******************************************************************************/
   assign usb_on  = usb_en;
-  assign eth_on  = eth_en & ~usb_en;
-  assign par_on  = ~usb_en & ~eth_en;
+  assign par_on  = ~usb_en;
   assign spi_on  = par_on & spi_en;
   assign i2c_on  = par_on & i2c_en;
   assign i2s_on  = par_on & i2s_en;
@@ -222,14 +190,6 @@
     gpo[6] = 1'b1;                    // UART_TX idles high when UART is off
     if (usb_on)
       gpo[0] = ulpi_cs;
-    else if (eth_on)
-    begin
-      gpo[1] = eth_mdc;
-      gpo[5] = eth_ref_clk;
-      gpo[2] = eth_tx_en;
-      gpo[3] = eth_tx_d[0];
-      gpo[4] = eth_tx_d[1];
-    end
     else
     begin
       if (spi_on & ~spi_slv)
@@ -263,11 +223,6 @@
       pin_out = ulpi_data_out;
       pin_oe   = {8{ulpi_data_oe & ~gpi[0]}};
     end
-    else if (eth_on)
-    begin
-      pin_out[0] = eth_mdio_out;
-      pin_oe[0]  = eth_mdio_oe;
-    end
     else
     begin
       if (spi_on)
@@ -296,19 +251,12 @@
 
 /*******************************************************************************
   Input pins. Inputs of interfaces that are not connected idle high (serial)
-  or low (Ethernet/USB).
+  or low (USB).
 *******************************************************************************/
   assign spi_sdata_in  = (spi_on  & ~prog) ? gpio_in[0] : 1'b1;
   assign i2c_sdata_in  = (i2c_on  & ~prog) ? gpio_in[1] : 1'b1;
   assign i2s_sdata_in  = (i2s_on  & ~prog) ? gpio_in[2] : 1'b1;
   assign uart_sdata_in = uart_on ? gpi[0] : 1'b1;  // gpi is not the A_D bus
-
-  // Ethernet (RMII) inputs
-  assign eth_crs_dv  = eth_on & gpi[0];
-  assign eth_rx_d    = eth_on ? gpi[2:1] : 2'b00;
-  assign eth_rx_dv   = eth_on & gpi[3];
-  assign eth_mdio_in = eth_on & ~prog & gpio_in[0];
-  assign eth_rx_er   = eth_on & ~prog & gpio_in[1];
 
   // USB (ULPI) inputs
   assign ulpi_dir     = usb_on & gpi[0];

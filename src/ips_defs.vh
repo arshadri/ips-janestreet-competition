@@ -75,7 +75,6 @@
    // Micro-Code Routine start address
   `define UART_TXADDR         8'h60
   `define UART_RXADDR         8'h70
-  `define ETH_TXADDR          8'h08 // Ethernet transmit, thread 3 only
   `define I2C_STOPADDR        8'h38 // I2C master: STOP
   `define I2C_RSTADDR         8'hC0 // I2C master: repeated START + byte
   `define I2C_STARTADDR       8'hC5 // I2C master: START + byte
@@ -134,16 +133,6 @@
   `define STAT         6'hf  // Byte address 3C, read only
   `define IPSE         6'h10 // Byte address 40
 
-  // Ethernet MAC registers, thread 3 only (see ips_eth.v)
-  `define ETH_CTRL     6'h11 // Byte address 44
-  `define ETH_MACL     6'h12 // Byte address 48
-  `define ETH_MACH     6'h13 // Byte address 4C
-  `define ETH_TXLEN    6'h14 // Byte address 50
-  `define ETH_TXDATA   6'h15 // Byte address 54
-  `define ETH_RXSTAT   6'h16 // Byte address 58
-  `define ETH_RXDATA   6'h17 // Byte address 5C
-  `define ETH_RXERR    6'h18 // Byte address 60
-
   // Interface mode (CFG[23:19], ips_md) selecting the ips_iomux pin map,
   // from docs/protean.xlsx Sheet2. Codes 7/8 are listed there as
   // i2c_mstr_md/i2c_slv_md a second time; they are taken to be I2S.
@@ -157,6 +146,6 @@
   `define IPS_MD_I2S_MSTR  5'd7   // listed as i2c_mstr_md
   `define IPS_MD_I2S_SLV   5'd8   // listed as i2c_slv_md
   `define IPS_MD_UART      5'd9   // uart_md
-  `define IPS_MD_ETHER     5'd10  // ether_md (RMII)
+                                  // 5'd10 (ether_md) is not used
   `define IPS_MD_USB_HOST  5'd11  // usb_host_md (ULPI)
   `define IPS_MD_USB_TRGT  5'd12  // usbtrgt_md (ULPI)

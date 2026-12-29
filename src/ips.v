@@ -44,7 +44,6 @@
   parameters
 *******************************************************************************/
   localparam    NTHR    = 3;          // Number of IPS threads
-  localparam    ETH_THR = 2;          // Thread with the Ethernet MAC
 
 /*******************************************************************************
   wires
@@ -89,16 +88,11 @@
   logic         uart_en;              // UART enable
   logic         uart_sdata_out;       // UART data out
   logic         uart_sdatao_oe_n;     // UART data out enable
-  logic         eth_en;               // Ethernet enable
   logic         usb_en;               // USB enable
   logic         spi_sdata_in;         // SPI data in from ips_iomux
   logic         i2c_sdata_in;         // I2C data in from ips_iomux
   logic         i2s_sdata_in;         // I2S/PCM data in from ips_iomux
   logic         uart_sdata_in;        // UART data in from ips_iomux
-  logic         eth_crs_dv;           // RMII CRS_DV from ips_iomux
-  logic   [1:0] eth_rx_d;             // RMII receive data from ips_iomux
-  logic         eth_rx_er;            // RMII receive error from ips_iomux
-  logic         eth_mdio_in;          // MDIO data in from ips_iomux
 
   // Per thread
   logic   [2:0] wr_thr;               // Thread addressed by a register write
@@ -121,15 +115,11 @@
   logic  [NTHR-1:0] t_frame_out;      // Frame per thread
   logic  [NTHR-1:0] t_frame_oe_n;     // Frame enable per thread
   logic       [4:0] t_ips_md [0:NTHR-1]; // Interface mode per thread
-  logic  [NTHR-1:0] t_eth_ref_clk;    // RMII reference clock per thread
-  logic  [NTHR-1:0] t_eth_tx_en;      // RMII transmit enable per thread
-  logic       [1:0] t_eth_txd [0:NTHR-1]; // RMII transmit data per thread
 
   logic  [NTHR-1:0] t_spi;            // Thread is in an SPI mode
   logic  [NTHR-1:0] t_i2c;            // Thread is in an I2C mode
   logic  [NTHR-1:0] t_i2s;            // Thread is in an I2S/PCM mode
   logic  [NTHR-1:0] t_uart;           // Thread is in UART mode
-  logic  [NTHR-1:0] t_eth;            // Thread is in Ethernet mode
   logic  [NTHR-1:0] t_usb;            // Thread is in a USB mode
   logic  [NTHR-1:0] spi_own;          // Thread that drives the SPI pins
   logic  [NTHR-1:0] i2c_own;          // Thread that drives the I2C pins
@@ -175,9 +165,8 @@
 /*******************************************************************************
   Thread decode. Registers only use address bits [4:0], so bits [7:5] pick
   the thread: word address 0x00-0x1F is thread 0, 0x20-0x3F thread 1 and
-  0x40-0x5F thread 2 (Ethernet). 0x60-0xFF has no thread; reads there
-  return 0. The SRAM uses all 8
-  address bits, so SRAM writes go to every thread (each holds the same
+  0x40-0x5F thread 2. 0x60-0xFF has no thread; reads there return 0.
+  The SRAM uses all 8 address bits, so SRAM writes go to every thread (each holds the same
   micro-code) and SRAM reads come from thread 0.
 *******************************************************************************/
   assign wr_thr = wr_addr[7:5];
@@ -208,9 +197,7 @@
   generate
     for (i = 0; i < NTHR; i = i + 1)
     begin : g_thread
-      ips_thread #(
-        .ETH              (i == ETH_THR)      // Ethernet MAC in one thread
-        ) ips_thread (
+      ips_thread ips_thread (
    // inputs
         .clk              (clk),              // from top
         .rst_n            (rst_n),            // from top
@@ -227,9 +214,6 @@
         .rd_addr          (rd_addr),          // from ips_axi
 
         .sdata_in         (t_sdata_in[i]),    // from pin routing
-        .eth_crs_dv       (eth_crs_dv),       // from ips_iomux
-        .eth_rxd          (eth_rx_d),         // from ips_iomux
-        .eth_rx_er        (eth_rx_er),        // from ips_iomux
 
    // outputs
         .rd_ips_data      (t_rd_ips_data[i]), // to thread decode
@@ -247,9 +231,6 @@
         .frame_out        (t_frame_out[i]),   // to pin routing
         .frame_oe_n       (t_frame_oe_n[i]),  // to pin routing (I2C SDA)
         .ips_md           (t_ips_md[i]),      // to mode decode
-        .eth_ref_clk      (t_eth_ref_clk[i]), // to ips_iomux
-        .eth_tx_en        (t_eth_tx_en[i]),   // to ips_iomux
-        .eth_txd          (t_eth_txd[i]),     // to ips_iomux
 
         .tx_fifo_full     (),                 // no status register yet
         .tx_fifo_empty    (),                 // no status register yet
@@ -263,9 +244,7 @@
   Mode decode and pin routing. Each thread runs the one interface its ips_md
   selects, so up to three threads run SPI, I2C, I2S/PCM or UART in parallel.
   If two threads pick the same interface, the lower numbered thread drives
-  the pins and the other one sees idle-high serial data. Ethernet is only
-  connected when thread 2 (the MAC thread) selects it; its serial engine
-  then drives MDC/MDIO, so PHY management is done in micro-code.
+  the pins and the other one sees idle-high serial data.
 *******************************************************************************/
   always @ (*)
   begin
@@ -280,7 +259,6 @@
                   (t_ips_md[t] == `IPS_MD_PCM_MSTR) |
                   (t_ips_md[t] == `IPS_MD_PCM_SLV);
       t_uart[t] = (t_ips_md[t] == `IPS_MD_UART);
-      t_eth[t]  = (t_ips_md[t] == `IPS_MD_ETHER);
       t_usb[t]  = (t_ips_md[t] == `IPS_MD_USB_HOST) |
                   (t_ips_md[t] == `IPS_MD_USB_TRGT);
     end
@@ -296,7 +274,6 @@
   assign i2c_en  = |t_i2c;
   assign i2s_en  = |t_i2s;
   assign uart_en = |t_uart;
-  assign eth_en  = t_eth[ETH_THR];
   assign usb_en  = |t_usb;
 
   // Engine signals of the owning thread; idle values when no thread owns it
@@ -359,8 +336,7 @@
   always @ (*)
   begin
     for (int t = 0; t < NTHR; t = t + 1)
-      t_sdata_in[t] = (eth_en & (t == ETH_THR)) ? eth_mdio_in :
-                      spi_own[t]  ? spi_sdata_in  :
+      t_sdata_in[t] = spi_own[t]  ? spi_sdata_in  :
                       i2c_own[t]  ? i2c_sdata_in  :
                       i2s_own[t]  ? i2s_sdata_in  :
                       uart_own[t] ? uart_sdata_in : 1'b1;
@@ -400,13 +376,6 @@
         .uart_sdata_out   (uart_sdata_out),   // from UART thread
         .uart_sdatao_oe_n (uart_sdatao_oe_n), // from UART thread
 
-        .eth_en           (eth_en),           // from mode decode
-        .eth_ref_clk      (t_eth_ref_clk[ETH_THR]), // from Ethernet thread
-        .eth_mdc          (t_sclk_out[ETH_THR]),    // from Ethernet thread
-        .eth_tx_en        (t_eth_tx_en[ETH_THR]),   // from Ethernet thread
-        .eth_tx_d         (t_eth_txd[ETH_THR]),     // from Ethernet thread
-        .eth_mdio_out     (t_sdata_out[ETH_THR]),   // from Ethernet thread
-        .eth_mdio_oe      (~t_sdatao_oe_n[ETH_THR]),// from Ethernet thread
 
         .usb_en           (usb_en),           // from mode decode
         .ulpi_cs          (1'b0),             // no USB link yet
@@ -420,11 +389,6 @@
         .i2c_sdata_in     (i2c_sdata_in),     // to I2C thread
         .i2s_sdata_in     (i2s_sdata_in),     // to I2S/PCM thread
         .uart_sdata_in    (uart_sdata_in),    // to UART thread
-        .eth_crs_dv       (eth_crs_dv),       // to Ethernet thread
-        .eth_rx_d         (eth_rx_d),         // to Ethernet thread
-        .eth_rx_dv        (),                 // RMII uses CRS_DV only
-        .eth_rx_er        (eth_rx_er),        // to Ethernet thread
-        .eth_mdio_in      (eth_mdio_in),      // to Ethernet thread
         .ulpi_dir         (),                 // no USB link yet
         .ulpi_rst         (),                 // no USB link yet
         .ulpi_data_in     (),                 // no USB link yet

@@ -1,20 +1,19 @@
 # -------- IPS gate count / area estimate (Yosys, IHP SG13CMOS5L) --------
 #   cd syn
-#   ./gates_ihp.sh                (fetches the cmos5l liberty, then runs this)
+#   ./gates_ihp.sh                (copies both liberty files to lib/, then runs this)
 # Std cells: sg13cmos5l_stdcell typ 1.20V 25C (IHP-Open-PDK dev branch)
 # SRAM:      RM_IHPSG13_1P_256x32_c2_bm_bist from sg13g2_sram (cmos5l has no SRAMs)
 # NAND2 eq = area / sg13cmos5l_nand2_1 area (7.2576 um^2)
 
 # SRAM macros as blackboxes with their liberty area: micro-code (256x32,
-# one per thread) and the Ethernet frame buffer (1024x32)
-read_liberty -lib ../../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPSG13_1P_256x32_c2_bm_bist_typ_1p20V_25C.lib
-read_liberty -lib ../../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib
+# one per thread)
+read_liberty -lib lib/RM_IHPSG13_1P_256x32_c2_bm_bist_typ_1p20V_25C.lib
 read_liberty -lib lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib
 
-read_verilog -sv -I../src ../src/ips_axi.v ../src/ips_iomux.v ../src/ips_clkgen.v ../src/ips_txshft.v ../src/ips_rxshft.v ../src/ips_regs.v ../src/ips_timer.v ../src/ips_ram.v ../src/ips_ram_ctrl.v ../src/ips_seq.v ../src/ips_fifo.v ../src/ips_eth.v ../src/ips_thread.v ../src/ips.v
+read_verilog -sv -I../src ../src/ips_axi.v ../src/ips_iomux.v ../src/ips_clkgen.v ../src/ips_txshft.v ../src/ips_rxshft.v ../src/ips_regs.v ../src/ips_timer.v ../src/ips_ram.v ../src/ips_ram_ctrl.v ../src/ips_seq.v ../src/ips_fifo.v ../src/ips_thread.v ../src/ips.v
 
 synth -top ips -flatten
 dfflibmap -liberty lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib
 abc -liberty lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib
 opt_clean
-tee -q -o gates_ihp_stat.txt stat -liberty lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib -liberty ../../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPSG13_1P_256x32_c2_bm_bist_typ_1p20V_25C.lib -liberty ../../IHP-Open-PDK/ihp-sg13g2/libs.ref/sg13g2_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib
+tee -q -o gates_ihp_stat.txt stat -liberty lib/sg13cmos5l_stdcell_typ_1p20V_25C.lib -liberty lib/RM_IHPSG13_1P_256x32_c2_bm_bist_typ_1p20V_25C.lib
